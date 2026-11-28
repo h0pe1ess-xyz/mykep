@@ -33,32 +33,29 @@ async function verify(browser, url) {
         assert.equal(await cards.nth(2).locator('.outage-status').count(),0);
         assert.equal(await cards.first().locator('.outage-track span').evaluate(el => el.style.inlineSize),'50%');
 
-        const trigger = page.getByRole('button',{name:'Світло',exact:true});
-        await trigger.focus();
-        await trigger.press('Enter');
-        const dialog = page.getByRole('dialog',{name:'Вимкнення світла'});
-        await dialog.getByText('Графік ще не опубліковано').waitFor();
-        await dialog.getByText('Без світла 07:50–08:30').waitFor();
-        await dialog.getByRole('button',{name:'Закрити графік вимкнень'}).click();
-        await page.waitForFunction(() => document.activeElement?.id === 'power-schedule-open');
+        assert.equal(await page.getByRole('button',{name:'Світло',exact:true}).count(),0);
+        assert.equal(await page.locator('#power-schedule').count(),0);
+        const today = page.locator('.day-item[data-date="2026-10-14"]');
+        const tomorrow = page.locator('.day-item[data-date="2026-10-15"]');
+        await tomorrow.click();
+        assert.equal(await page.locator('.outage-status').count(),0);
 
         days = {'2026-10-14':[[530,550]],'2026-10-15':[[480,540]]};
         await page.clock.runFor(34000);
-        await page.getByText('Без світла з 08:50').first().waitFor();
-        await trigger.click();
-        await dialog.getByText('Без світла 08:00–09:00').waitFor();
-        await page.keyboard.press('Escape');
-        await page.locator('.day-item[data-date="2026-10-15"]').click();
         await cards.first().getByText('Вся пара без світла').waitFor();
+        await today.click();
+        await cards.first().getByText('Без світла з 08:50').waitFor();
         await page.selectOption('#schedule-week','1');
         await page.waitForFunction(() => !document.querySelector('.day-item[data-date]:not([data-date=""])'));
         assert.equal(await page.locator('.outage-status').count(),0);
 
+        await page.selectOption('#schedule-week','auto');
+        await today.click();
+        const updatedBadge = cards.first().getByText('Без світла з 08:50');
+        await updatedBadge.waitFor();
         stale = true;
         await page.clock.runFor(34000);
-        await trigger.click();
-        await dialog.getByText(/Дані могли змінитися/).waitFor();
-        await page.keyboard.press('Escape');
+        await updatedBadge.waitFor({state:'detached'});
         await page.evaluate(() => Tabs.show('dashboard', {immediate:true}));
         const before = calls;
         await page.clock.runFor(70000);

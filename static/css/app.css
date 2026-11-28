@@ -608,23 +608,11 @@ html, body, .app-container,
 .view-schedule { position: relative; }
 .view-schedule .app-header { flex-wrap: nowrap; }
 .schedule-header-actions { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.power-schedule-button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text-main); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.power-schedule-button svg { color: #f4bf8b; }
-.power-schedule-button:focus-visible, #power-schedule .close-modal:focus-visible { outline: 2px solid var(--accent-orange); outline-offset: -2px; }
 .outage-status { grid-column: 1 / -1; display: grid; gap: 4px; min-inline-size: 0; margin-block-start: 6px; color: #f4bf8b; font-size: 12px; font-weight: 600; line-height: 1.25; }
 .outage-label { display: flex; align-items: center; gap: 5px; overflow-wrap: break-word; }
 .outage-label svg { flex: none; }
 .outage-track { position: relative; height: 3px; overflow: hidden; border-radius: 3px; background: #4f3e34; }
 .outage-track span { position: absolute; inset-block: 0; border-radius: 3px; background: #efad75; }
-.power-schedule-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.power-schedule-heading h1 { margin: 0; font-size: 18px; font-weight: 600; }
-.power-schedule-heading .close-modal { min-width: 44px; min-height: 44px; border-radius: 8px; }
-.power-schedule-status { color: var(--text-muted); margin: 0 0 12px; font-size: 13px; }
-.power-schedule-days { display: grid; gap: 12px; }
-.power-schedule-days section { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface); }
-.power-schedule-days h2, .power-schedule-days p { margin: 0; font-size: 14px; }
-.power-schedule-days p { color: var(--text-muted); }
-.power-schedule-days ul { display: grid; gap: 6px; margin: 0; padding-inline-start: 18px; color: #f4bf8b; font-size: 14px; font-variant-numeric: tabular-nums; }
 .schedule-share-button { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
 .schedule-share-button:active { color: var(--accent-orange); }
 @media (hover: hover) and (pointer: fine) {

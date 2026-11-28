@@ -1,9 +1,4 @@
 const PowerSchedule = (() => {
-    const dialog = document.getElementById('power-schedule');
-    const trigger = document.getElementById('power-schedule-open');
-    const message = document.getElementById('power-schedule-status');
-    const daysContainer = document.getElementById('power-schedule-days');
-    const formatter = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
     const bolt = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/></svg>';
     const refreshMilliseconds = 30000;
     let active = false;
@@ -12,7 +7,6 @@ const PowerSchedule = (() => {
     let snapshot;
     let failed = false;
     let selectedDate;
-    let dialogSignature;
 
     function formatMinute(minute) {
         return [Math.floor(minute / 60), minute % 60].map(value => String(value).padStart(2, '0')).join(':');
@@ -80,44 +74,6 @@ const PowerSchedule = (() => {
         }
     }
 
-    function renderDialog() {
-        if (!dialog.open) return;
-        const [today, tomorrow] = dates();
-        const rows = [intervals(today), intervals(tomorrow)];
-        const checked = snapshot?.checked_at ? new Date(snapshot.checked_at) : null;
-        const unavailable = failed || !navigator.onLine || Boolean(snapshot && stale());
-        const checkedLabel = checked && Number.isFinite(checked.getTime()) ? formatter.format(checked) : '';
-        const status = unavailable ? (checkedLabel ? 'Дані могли змінитися. Остання перевірка о ' + checkedLabel :
-            'Графік тимчасово недоступний') : checkedLabel ? 'Перевірено о ' + checkedLabel : 'Завантажуємо графік…';
-        if (message.textContent !== status) message.textContent = status;
-        const signature = JSON.stringify([rows, today, tomorrow, unavailable, checkedLabel !== '']);
-        if (signature === dialogSignature) return;
-        dialogSignature = signature;
-        daysContainer.replaceChildren();
-        for (const [index, day] of [today, tomorrow].entries()) {
-            const section = document.createElement('section');
-            const title = document.createElement('h2');
-            title.textContent = (index === 0 ? 'Сьогодні' : 'Завтра') + ' · ' + day.slice(8) + '.' + day.slice(5, 7);
-            section.append(title);
-            const slots = rows[index];
-            if (slots?.length) {
-                const list = document.createElement('ul');
-                for (const [start, end] of slots) {
-                    const row = document.createElement('li');
-                    row.textContent = 'Без світла ' + formatMinute(start) + '–' + formatMinute(end);
-                    list.append(row);
-                }
-                section.append(list);
-            } else if (slots || checkedLabel || unavailable) {
-                const description = document.createElement('p');
-                description.textContent = slots ? 'За графіком вимкнень немає' :
-                    unavailable ? 'Даних немає' : 'Графік ще не опубліковано';
-                section.append(description);
-            }
-            daysContainer.append(section);
-        }
-    }
-
     function scheduleRefresh(immediate = false) {
         clearTimeout(timer);
         if (!active || document.hidden || !navigator.onLine) return;
@@ -143,21 +99,15 @@ const PowerSchedule = (() => {
         } finally {
             pending = false;
             renderCards();
-            renderDialog();
             scheduleRefresh();
         }
     }
 
     function resume() {
         renderCards();
-        renderDialog();
         scheduleRefresh(true);
     }
 
-    trigger.addEventListener('click', () => {
-        dialog.showModal();
-        renderDialog();
-    });
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     window.addEventListener('offline', resume);
@@ -167,7 +117,6 @@ const PowerSchedule = (() => {
         setActive(value) {
             if (active === value) return;
             active = value;
-            if (!active && dialog.open) dialog.close();
             if (active) resume();
             else clearTimeout(timer);
         },
