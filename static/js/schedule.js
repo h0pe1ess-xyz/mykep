@@ -1,10 +1,13 @@
 const scheduleCaption = document.querySelector('.schedule-caption');
 let renderedScheduleList = null;
-function renderScheduleList(schedule) {
+function renderScheduleList(schedule, day = null) {
     const listContainer = document.getElementById('dynamic-schedule-list');
     if (!listContainer) return;
     const signature = JSON.stringify(schedule || []);
-    if (renderedScheduleList === signature && listContainer.contains(scheduleCaption)) return;
+    if (renderedScheduleList === signature && listContainer.contains(scheduleCaption)) {
+        PowerSchedule.renderCards(day);
+        return;
+    }
     renderedScheduleList = signature;
 
     if (!schedule || schedule.length === 0) {
@@ -16,12 +19,13 @@ function renderScheduleList(schedule) {
             </div>
         `;
         listContainer.append(scheduleCaption);
+        PowerSchedule.renderCards(day);
         return;
     }
 
     listContainer.innerHTML = schedule.map(lesson => {
         return `
-            <div class="lesson-card">
+            <div class="lesson-card" data-lesson-time="${escapeHTML(lesson.time)}">
                 <div class="lesson-top">
                     <span>${escapeHTML(lesson.lesson)}-${getLessonSuffix(lesson.lesson)} пара</span>
                     <span>${escapeHTML(lesson.time)}</span>
@@ -41,6 +45,7 @@ function renderScheduleList(schedule) {
         `;
     }).join('');
     listContainer.append(scheduleCaption);
+    PowerSchedule.renderCards(day);
 }
 
 let schedulePageData = null;
@@ -225,7 +230,8 @@ function initSchedulePage(scheduleDict, calendar = null, group = null) {
     const signature = days.map(day => day.id).join('|') + JSON.stringify(calendar) + dateKey(getKyivNow());
     if (schedulePickerState?.signature === signature) {
         // Background updates and week selection keep the chosen day and scroll.
-        renderScheduleList(scheduleDict[schedulePickerState.activeDay] || []);
+        renderScheduleList(scheduleDict[schedulePickerState.activeDay] || [],
+            picker.querySelector('.day-item.active')?.dataset.date);
         setScheduleShareData(scheduleDict[schedulePickerState.activeDay] || [], schedulePickerState.activeDay);
         return;
     }
@@ -247,7 +253,7 @@ function initSchedulePage(scheduleDict, calendar = null, group = null) {
         day.dateLabel = date ? `${String(date.getDate()).padStart(2,'0')}.${String(date.getMonth()+1).padStart(2,'0')}` : '';
         day.today = today;
         return `
-        <button type="button" class="day-item" data-day="${escapeHTML(day.id)}" aria-label="${escapeHTML(day.name + (day.dateLabel ? ' ' + day.dateLabel : '') + (day.today ? ' · сьогодні' : ''))}" aria-pressed="false" ${day.today ? 'aria-current="date"' : ''}>
+        <button type="button" class="day-item" data-day="${escapeHTML(day.id)}" data-date="${date ? dateKey(date) : ''}" aria-label="${escapeHTML(day.name + (day.dateLabel ? ' ' + day.dateLabel : '') + (day.today ? ' · сьогодні' : ''))}" aria-pressed="false" ${day.today ? 'aria-current="date"' : ''}>
             <span class="day-num">${day.short}</span>
             <span class="day-name">${day.name}</span>
             <span class="day-date">${day.dateLabel}</span>
@@ -262,7 +268,7 @@ function initSchedulePage(scheduleDict, calendar = null, group = null) {
             item.setAttribute('aria-pressed', String(active));
         });
         if (schedulePageData) {
-            renderScheduleList(schedulePageData[dayId] || []);
+            renderScheduleList(schedulePageData[dayId] || [], items.find(item => item.dataset.day === dayId)?.dataset.date);
             setScheduleShareData(schedulePageData[dayId] || [], dayId);
         }
         if (vibrate && navigator.vibrate) navigator.vibrate(10);

@@ -138,6 +138,7 @@ const App = (() => {
 
     function enter(tab, userAction = false) {
         if (!started) return;
+        PowerSchedule.setActive(Tabs.current === 'schedule');
         if (userAction) recordUsage(tab);
         updateHeaderDisplays();
         if (tab === 'settings') {

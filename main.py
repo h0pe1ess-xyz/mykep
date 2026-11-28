@@ -19,6 +19,7 @@ from database import init_database
 from schedule_service import ScheduleService, calendar_metadata, MIN_SCHEDULE_DATE, MAX_SCHEDULE_DATE, normalize_group
 from activity_limits import ActivityLimits
 from teacher_hints import TeacherHintsService
+from power_schedule import PowerScheduleService
 import admin_api
 import admin_auth
 import analytics
@@ -31,6 +32,7 @@ logging.getLogger('httpcore').setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 schedule = ScheduleService()
 teachers = TeacherHintsService()
+power_schedule = PowerScheduleService()
 activity_limits = ActivityLimits()
 usage_limits = ActivityLimits(client_burst=12, global_burst=120, global_rate=60,
                               daily_limit=50000, client_daily_limit=500, max_clients=10000)
@@ -64,6 +66,7 @@ async def lifespan(app):
         await schedule.load()
         await teachers.load()
         tasks.append(asyncio.create_task(teachers.run(), name='teacher-refresh'))
+        tasks.append(asyncio.create_task(power_schedule.run(), name='power-schedule-refresh'))
         # Start serving immediately from last good data. A cold start returns 503
         # promptly rather than starting one upstream request for every visitor.
         tasks.append(asyncio.create_task(schedule.run(), name='schedule-refresh'))
@@ -193,6 +196,11 @@ async def get_schedule(request: Request,
     if request.headers.get('if-none-match') == tag:
         return Response(status_code=304, headers=headers)
     return JSONResponse({'status': 'success', 'data': data, 'cycle': cycle, 'calendar': calendar, 'meta': meta}, headers=headers)
+
+
+@app.get('/api/power-schedule')
+async def college_power_schedule():
+    return power_schedule.snapshot()
 
 
 @app.get('/api/teacher-hints')
