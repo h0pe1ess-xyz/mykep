@@ -11,6 +11,17 @@ function validCalendarConfig(config) {
     const date = parseLocalDate(config.cycle_start);
     return dateKey(date) === config.cycle_start && date.getDay() === 1 && date.getFullYear() >= 2000 && date.getFullYear() <= 2100;
 }
+// The release calendar also applies to pre-upgrade cached schedules/configs.
+const teachingTerms = window.MYKEP_CALENDAR_CONFIG.terms;
+function termFor(key) {
+    return teachingTerms.find(term => term.start <= key && key <= term.end);
+}
+function allowsDatedLessons(date, entry) {
+    const term = termFor(dateKey(date));
+    // The original fall cache did not require a source timestamp. From the
+    // second term on, do not project it forward until the source revalidates.
+    return !!term && (term === teachingTerms[0] || (entry.meta?.updated_at || '').slice(0,10) >= term.start);
+}
 let calendarConfig = window.MYKEP_CALENDAR_CONFIG;
 try {
     const cached = JSON.parse(storage.get('mykep_calendar') || 'null');
@@ -72,7 +83,8 @@ function calendarMonday(now = getKyivNow()) {
     return date;
 }
 function cycleWeek(date) {
-    const start = parseLocalDate(calendarConfig.cycle_start);
+    const term = termFor(dateKey(date));
+    const start = term && term !== teachingTerms[0] ? calendarMonday(parseLocalDate(term.start)) : parseLocalDate(calendarConfig.cycle_start);
     const days = (Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())-Date.UTC(start.getFullYear(),start.getMonth(),start.getDate()))/86400000;
     return days < 0 ? 1 : (Math.floor(days/7)%calendarConfig.cycle_weeks)+1;
 }
@@ -124,6 +136,27 @@ function cachedScheduleForKey(key) {
     const entries = readScheduleEntries();
     return entries.find(e => e.key === key && e.cycle) || entries.find(e => e.key === key) || null;
 }
+// Reuse a group's cached subjects when no cycle was fetched with the
+// requested durations. Never persist or send the ETag of a retimed variant.
+const retimedCycles = new WeakMap();
+function cachedCycleFor(context) {
+    const records = readScheduleEntries();
+    const sameGroup = records.filter(entry => entry.cycle && entry.key.startsWith(context.group + '|'));
+    const newest = sameGroup.sort((a,b) => (b.meta?.updated_at || '').localeCompare(a.meta?.updated_at || '') ||
+        Number(b.key === context.key) - Number(a.key === context.key))[0];
+    if (!newest || newest.key === context.key) return newest;
+    const durations = context.duration1 + '|' + context.duration2;
+    let variants = retimedCycles.get(newest.cycle);
+    if (!variants) { variants = new Map(); retimedCycles.set(newest.cycle,variants); }
+    if (!variants.has(durations)) {
+        const times = buildBellTimes(window.MYKEP_BELLS,context.duration1,context.duration2).map(slot => slot.join(' - '));
+        const cycle = Object.fromEntries(Object.entries(newest.cycle).map(([week,days]) =>
+            [week,Object.fromEntries(Object.entries(days).map(([day,rows]) =>
+                [day,rows.map(row => ({...row,time:times[row.lesson-1]}))]))]));
+        variants.set(durations,cycle);
+    }
+    return {...newest,key:context.key,cycle:variants.get(durations),etag:null};
+}
 function saveScheduleEntry(entry) {
     const previous = cachedScheduleForKey(entry.key);
     const changed = !previous || previous.cycle !== entry.cycle || previous.etag !== entry.etag ||
@@ -143,19 +176,26 @@ function saveScheduleEntry(entry) {
 function getCachedSchedule(week = 'auto', group = null) {
     const context = scheduleRequestContext(week,group);
     const entries = readScheduleEntries();
-    const cycle = entries.find(e => e.key === context.key && e.cycle);
+    const cycle = cachedCycleFor(context);
     if (cycle) return materializeSchedule(cycle,week,context.group);
     const expected = dateKey(calendarMonday());
     const legacy = entries.find(e => e.key === context.key && e.legacyMonday === expected &&
         ((week === 'auto' || week === 'current') ? e.legacyWeek === 'auto' : e.legacyWeek === week));
-    return legacy ? { ...legacy, meta: legacy.meta || {}, notice: 'Збережено за старою схемою. Для повного циклу потрібне підключення.', calendar: { monday: ['1','2','3','4'].includes(week) ? null : expected, cycle: cycleWeek(calendarMonday()), label: 'Збережений тиждень' } } : null;
+    if (!legacy) return null;
+    const manual = ['1','2','3','4'].includes(week);
+    const monday = calendarMonday();
+    const data = manual ? legacy.data : Object.fromEntries(SCHEDULE_DAYS.map((day,i) => {
+        const date = new Date(monday); date.setDate(date.getDate()+i);
+        return [day,allowsDatedLessons(date,legacy) ? legacy.data[day] : []];
+    }));
+    return { ...legacy, data, meta: legacy.meta || {}, notice: 'Збережено за старою схемою. Для повного циклу потрібне підключення.', calendar: { monday: manual ? null : expected, cycle: cycleWeek(monday), label: 'Збережений тиждень' } };
 }
 function filterLessons(lessons, date, group, manual = false) {
     return lessons.filter(l => manual || !l.starts_on || dateKey(date) >= l.starts_on);
 }
 function scheduleOnDate(entry,date,group) {
     const index = (date.getDay()+6)%7;
-    return index === 6 ? [] : filterLessons(entry.cycle[cycleWeek(date)][SCHEDULE_DAYS[index]],date,group);
+    return index === 6 || !allowsDatedLessons(date,entry) ? [] : filterLessons(entry.cycle[cycleWeek(date)][SCHEDULE_DAYS[index]],date,group);
 }
 function defaultMonday(entry, group, now = getKyivNow()) {
     const monday = calendarMonday(now);
@@ -178,7 +218,8 @@ function materializeSchedule(entry, week, group, now = getKyivNow()) {
     const offline = entry.offline || navigator.onLine === false;
     const manual = ['1','2','3','4'].includes(week);
     const automaticMonday = defaultMonday(entry,group,now);
-    const viewKey = `${calendarConfig.cycle_start}|${week}|${dateKey(now)}|${dateKey(automaticMonday)}`;
+    const sourceTerm = termFor((entry.meta?.updated_at || '').slice(0,10));
+    const viewKey = `${calendarConfig.cycle_start}|${sourceTerm?.start || ''}|${week}|${dateKey(now)}|${dateKey(automaticMonday)}`;
     let views = scheduleViews.get(entry.cycle);
     if (!views) { views = new Map(); scheduleViews.set(entry.cycle,views); }
     const cached = views.get(viewKey);
@@ -189,7 +230,7 @@ function materializeSchedule(entry, week, group, now = getKyivNow()) {
     const cycle = manual ? +week : cycleWeek(monday);
     const data = Object.fromEntries(SCHEDULE_DAYS.map((day,i) => {
         const date = new Date(monday); date.setDate(date.getDate()+i);
-        return [day,filterLessons(entry.cycle[cycle][day],date,group,manual)];
+        return [day,manual || allowsDatedLessons(date,entry) ? filterLessons(entry.cycle[cycle][day],date,group,manual) : []];
     }));
     let nextDay = null;
     for (let i=1;i<=28;i++) {
@@ -243,13 +284,13 @@ async function loadScheduleResponse(context) {
             return entry;
         } catch (error) {
             if (error.status === 404 || error.status === 422) {
-                scheduleEntries = readScheduleEntries().filter(entry => entry.key !== key);
+                scheduleEntries = readScheduleEntries().filter(entry => error.status === 404 ?
+                    !entry.key.startsWith(group + '|') : entry.key !== key);
                 persistScheduleEntries();
             }
-            if (error.status !== 404 && error.status !== 422 && cached?.cycle) {
-                const entry = {...cached,offline:true,usedAt:Date.now(),meta:{...cached.meta,stale:true}};
-                saveScheduleEntry(entry);
-                return entry;
+            if (error.status !== 404 && error.status !== 422) {
+                const fallback = cachedCycleFor(context);
+                if (fallback) return {...fallback,offline:true,meta:{...fallback.meta,stale:true}};
             }
             return {data:null,legacyFallback:error.status !== 404 && error.status !== 422,
                 notice:error.status === 404 ? error.message : 'Не вдалося завантажити розклад. Перевірте з’єднання й спробуйте ще раз.'};

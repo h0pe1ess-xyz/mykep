@@ -19,6 +19,14 @@ CALENDAR_CONFIG = json.loads((BASE_DIR / 'static/data/calendar.json').read_text(
 CYCLE_START = date.fromisoformat(CALENDAR_CONFIG['cycle_start'])
 if CYCLE_START.weekday() != 0 or CALENDAR_CONFIG['cycle_weeks'] != 4:
     raise ValueError('Calendar requires a Monday anchor and a four-week cycle')
+# College calendar: kep.nung.edu.ua/pages/education/distribution_of_weeks
+TERMS = [(date.fromisoformat(term['start']), date.fromisoformat(term['end'])) for term in CALENDAR_CONFIG['terms']]
+
+
+def teaching_term(day):
+    return next((term for term in TERMS if term[0] <= day <= term[1]), None)
+
+
 MIN_SCHEDULE_DATE, MAX_SCHEDULE_DATE = date(2000, 1, 1), date(2100, 12, 25)
 
 
@@ -325,7 +333,9 @@ class ScheduleService:
     def build(self, group, duration1, duration2, week=None, monday=None, ignore_start=False):
         key = (normalize_group(group), duration1, duration2, week, monday, ignore_start, datetime.now(KYIV).date())
         if key not in self._built:
-            result = build_group_schedule(self.raw, group, duration1, duration2, week=week, monday=monday, ignore_start=ignore_start)
+            checked_on = datetime.fromtimestamp(self.updated_at, KYIV).date() if self.updated_at else None
+            result = build_group_schedule(self.raw, group, duration1, duration2, week=week, monday=monday,
+                                          ignore_start=ignore_start, checked_on=checked_on)
             if result is None:
                 return None
             if len(self._built) >= 1024:
@@ -335,7 +345,8 @@ class ScheduleService:
 
 
 def get_academic_week(target_date: date) -> int:
-    base_monday = CYCLE_START
+    term = teaching_term(target_date)
+    base_monday = term[0] - timedelta(days=term[0].weekday()) if term else CYCLE_START
     delta_days = (target_date - base_monday).days
     if delta_days < 0:
         return 1
@@ -363,7 +374,8 @@ def subgroup_for(lesson: dict) -> Optional[dict]:
 
 def build_group_schedule(raw_schedule_data: dict, group_name: str, duration1: int, duration2: int,
                          week: Optional[int] = None, monday: Optional[date] = None,
-                         ignore_start: bool = False, now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
+                         ignore_start: bool = False, now: Optional[datetime] = None,
+                         checked_on: Optional[date] = None) -> Optional[Dict[str, Any]]:
     """Build schedule for a single group from the in-memory raw data. No network calls."""
     if week is not None and (type(week) is not int or week not in (1, 2, 3, 4)):
         raise ValueError("Week must be an integer from 1 to 4")
@@ -372,16 +384,16 @@ def build_group_schedule(raw_schedule_data: dict, group_name: str, duration1: in
     if not raw_schedule_data:
         return None
 
-    group_schedule = None
     search_group = normalize_group(group_name)
-    for key, value in raw_schedule_data.items():
-        if search_group in [normalize_group(g) for g in split_groups(key)]:
-            group_schedule = value
-            break
-    if group_schedule is None:
+    blocks = [block for key, block in raw_schedule_data.items()
+              if any(search_group == normalize_group(group) for group in split_groups(key))]
+    if not blocks:
         return None
 
-    normalized_schedule = {day_key(k): v for k, v in group_schedule.items()}
+    normalized_schedule = {day: [] for day in DAYS}
+    for block in blocks:
+        for name, lessons in block.items():
+            normalized_schedule[day_key(name)].extend(lessons)
     now = now or datetime.now(KYIV)
     base_monday = monday or (now.date() - timedelta(days=now.weekday()))
     days_to_check = {day: base_monday + timedelta(days=i) for i, day in enumerate(DAYS)}
@@ -393,6 +405,12 @@ def build_group_schedule(raw_schedule_data: dict, group_name: str, duration1: in
 
     full_week_schedule = {}
     for day_name, day_date in days_to_check.items():
+        # Explicit cycle weeks are undated templates. Only dated views need a
+        # teaching day and a source snapshot checked in the relevant term.
+        term = teaching_term(day_date)
+        if week is None and (not term or (checked_on is not None and checked_on < term[0])):
+            full_week_schedule[day_name] = []
+            continue
         week_num = week if week is not None else get_academic_week(day_date)
         formatted_day = []
 

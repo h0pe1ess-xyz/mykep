@@ -85,6 +85,34 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(build_group_schedule(data, 'НТ-24-01', 80, 60, monday=date(2026, 10, 12)), built)
         self.assertEqual(build_group_schedule(data, 'ЕК(11)-24-03', 80, 60, monday=date(2026, 9, 14))['середа'], [])
 
+    def test_group_blocks_merge_without_order_dependence_or_lost_subgroups(self):
+        shared = {'понеділок': [lesson()], 'вівторок': [lesson('2', 'Спільна')]}
+        own = {'вівторок': [lesson('2', 'Спільна'), lesson('3', 'Практика (1 група)'),
+                            lesson('3', 'Практика (2 група)')]}
+        for raw in ({'А/Б': shared, 'А': own}, {'А': own, 'А/Б': shared}):
+            week = build_group_schedule(raw, 'А', 60, 60, week=1)
+            self.assertEqual(len(week['понеділок']), 1)
+            self.assertEqual([row['subject'] for row in week['вівторок']],
+                             ['Спільна', 'Практика (1 група)', 'Практика (2 група)'])
+            self.assertEqual(len(build_group_schedule(raw, 'Б', 60, 60, week=1)['вівторок']), 1)
+            self.assertIsNone(build_group_schedule(raw, 'В', 60, 60, week=1))
+
+    def test_term_gap_and_revalidated_spring_week(self):
+        raw = {'А': {day: [lesson(week='1'), lesson('2', 'Другий слот', week='2-4')] for day in DAYS}}
+        service = ScheduleService()
+        def install(year,month,day):
+            service.install(raw, datetime(year,month,day,12,tzinfo=KYIV).timestamp())
+        install(2026,12,18)
+        def week(monday):
+            return service.build('А', 60, 60, monday=monday)
+        self.assertTrue(week(date(2026,12,14))["п'ятниця"])
+        for monday in (date(2026,12,21),date(2026,12,28),date(2027,1,4),date(2027,1,11)):
+            self.assertFalse(any(week(monday).values()),monday)
+        self.assertTrue(service.build('А', 60, 60, week=1, ignore_start=True)['понеділок'])
+        install(2027,1,11)
+        self.assertEqual([row['lesson'] for row in week(date(2027,1,11))['понеділок']], [1])
+        self.assertEqual([row['lesson'] for row in week(date(2027,1,18))['понеділок']], [2])
+
     def test_only_exact_duplicates_removed_and_subgroup_context(self):
         raw = snapshot()
         rows = raw[next(iter(raw))]['понеділок']

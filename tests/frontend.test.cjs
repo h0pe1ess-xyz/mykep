@@ -243,3 +243,64 @@ test('room cues shorten gym names and reduce long labels without changing numeri
     assert.match(run("renderRoomCue('навчально-виробнича майстерня')"),/class="room-cue-number is-long"/);
     assert.match(run("renderRoomCue('313')"),/class="room-cue-number"/);
 });
+
+test('winter break affects real dates even with old caches, not manual cycles',()=>{
+    const {run}=fixture({mykep_calendar:JSON.stringify({cycle_start:'2026-08-31',cycle_weeks:4})});
+    run(`for (const w of Object.keys(cycle)) {
+        cycle[w]['понеділок']=[{...sampleLesson,subject:'цикл '+w}];
+        cycle[w]["п'ятниця"]=[sampleLesson];
+    }
+    const view=(day,week='current',meta=entry.meta)=>materializeSchedule({...entry,offline:true,meta},week,'ПІ-24-02',parseLocalDate(day));`);
+    assert.equal(run("view('2026-12-18').today.length"),1);
+    assert.equal(run("view('2026-12-18').nextDay"),null);
+    for(const day of ['2026-12-21','2026-12-28','2027-01-04','2027-01-11']) {
+        assert.equal(run(`view('${day}').today.length`),0);
+        assert.equal(run(`Object.values(view('${day}').data).flat().length`),0);
+        assert.equal(run(`view('${day}','1').data['понеділок'].length`),1);
+    }
+    assert.equal(run("view('2027-01-11','current',{updated_at:'2027-01-11T12:00:00+02:00'}).today[0].subject"),'цикл 1');
+    // Returning to an old offline snapshot cannot reuse a revalidated spring view.
+    assert.equal(run("view('2027-01-11').today.length"),0);
+});
+
+test('offline duration changes reuse only the same group and recalculate both shifts',async()=>{
+    const {run,data}=fixture();
+    run(`cycle[3]['середа']=[{...sampleLesson,lesson:1,time:'08:00 - 09:20'},sampleLesson];
+        saveScheduleEntry(entry);
+        saveScheduleEntry({...entry,key:'ІНША|60|80',meta:{updated_at:'2026-12-01T12:00:00+02:00'}});
+        getKyivNow=()=>new Date(2026,9,14,12,0);navigator.onLine=false;`);
+    for(const [first,second,start,end] of [['60','80','08:00 - 09:00','17:20 - 18:40'],['60','60','08:00 - 09:00','16:20 - 17:20'],['80','60','08:00 - 09:20','17:40 - 18:40']]) {
+        data.set('mykep_duration1',first);data.set('mykep_duration2',second);
+        const sync=run("getCachedSchedule('auto')");
+        const offline=await run("fetchSchedule('auto')");
+        for(const result of [sync,offline]) assert.deepEqual(Array.from(result.today,l=>l.time),[start,end]);
+        assert.match(offline.notice,/Офлайн/);
+    }
+    assert.equal(run("getCachedSchedule('auto','НЕМА')"),null);
+    assert.equal(run("cachedScheduleForKey(entry.key).cycle[3]['середа'][0].time"),'08:00 - 09:20');
+    run("fetch=async()=>({status:404,ok:false,json:async()=>({message:'Групу не знайдено'})})");
+    data.set('mykep_duration1','60');
+    assert.equal((await run('fetchSchedule()')).data,null);
+    assert.equal(run("getCachedSchedule('auto','ПІ-24-02')"),null);
+    assert.ok(run("getCachedSchedule('auto','ІНША')"));
+});
+
+test('dashboard distinguishes before class, long gap, last class and finished day',()=>{
+    const {run}=fixture();
+    run(`const nodes=new Map();
+        document.querySelector=()=>null;
+        document.getElementById=id=>{
+            if (['progress-arc','timer-knob','day-progress-fill','day-progress-thumb','day-progress-text'].includes(id)) return null;
+            if (!nodes.has(id)) nodes.set(id,{dataset:{},style:{},classList:{add(){},remove(){}},appendChild(){}});
+            return nodes.get(id);
+        };
+        renderTeacherLabel=t=>t;
+        const day=[{...sampleLesson,lesson:1,time:'08:00 - 09:00'}, {...sampleLesson,lesson:5,time:'12:50 - 13:50'}];
+        const at=(h,m)=>{getKyivNow=()=>new Date(2026,9,14,h,m);renderDashboard(day);};
+        const label=id=>nodes.get(id).innerText;`);
+    run('at(7,30)'); assert.match(run("label('status-text')"),/ще не почалися/);
+    run('at(9,30)'); assert.equal(run("label('status-text')"),'Перерва.');
+    run('at(13,0)'); assert.equal(run("label('next-subject')"),'Це остання пара');
+    assert.equal(run("nodes.get('current-room').textContent"),'до кінця пари');
+    run('at(13,50)'); assert.equal(run("label('next-subject')"),'Пари завершились');
+});

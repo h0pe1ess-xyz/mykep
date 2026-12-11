@@ -135,6 +135,7 @@ function renderDashboard(schedule, tomorrow = null) {
 
     if (nextCard) nextCard.style.display = "";
     if (currentLesson) {
+        if (statusText) statusText.innerText = "Триває пара.";
         if (currentCard) currentCard.style.display = "";
         const totalDuration = currentLesson.end - currentLesson.start;
         const passedTime = currentMins - currentLesson.start;
@@ -167,13 +168,12 @@ function renderDashboard(schedule, tomorrow = null) {
                 updateTimerDisplay(breakDuration > 0 ? (minsToNext / breakDuration) * 100 : 100);
                 if (gaugeMain) gaugeMain.innerHTML = `${minsToNext}<span class="timer-unit">хв</span>`;
                 if (gaugeSub) gaugeSub.innerHTML = `до ${nextLesson.lesson}-ї пари`;
-                if (statusText) statusText.innerText = previousLessonEnd === null ? "Пари ще не почалися." : "Перерва.";
             } else {
                 updateTimerDisplay(100);
                 if (gaugeMain) { gaugeMain.innerHTML = `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`; }
                 if (gaugeSub) gaugeSub.innerHTML = `Очікування`;
-                if (statusText) statusText.innerText = "Пари ще не почалися.";
             }
+            if (statusText) statusText.innerText = previousLessonEnd === null ? "Пари ще не почалися." : "Перерва.";
         } else {
             updateTimerDisplay(100);
             if (gaugeMain) { gaugeMain.innerHTML = `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`; }
@@ -191,11 +191,11 @@ function renderDashboard(schedule, tomorrow = null) {
         document.getElementById('next-teacher').innerHTML = renderTeacherLabel(nextLesson.teacher);
         document.getElementById('next-time').innerText = nextLesson.time;
     } else {
-        document.getElementById('next-subject').innerText = "Пари завершились";
+        document.getElementById('next-subject').innerText = currentLesson ? "Це остання пара" : "Пари завершились";
         document.getElementById('next-room').textContent = '';
         document.getElementById('next-room').hidden = true;
         if (nextCard) nextCard.dataset.hasNextLesson = 'false';
-        document.getElementById('next-teacher').innerText = "Гарного відпочинку!";
+        document.getElementById('next-teacher').innerText = currentLesson ? "" : "Гарного відпочинку!";
         document.getElementById('next-time').innerText = "";
     }
 
