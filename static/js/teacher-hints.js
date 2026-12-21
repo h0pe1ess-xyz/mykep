@@ -49,7 +49,7 @@ function renderTeacherLabel(value) {
     function load() {
         if (!loading) loading = (async () => {
             try { install(JSON.parse(storage.get('mykep_teachers') || 'null')); } catch { /* Bundled fallback follows. */ }
-            await loadURL('/data/teacher-hints.json?v=2.11.2-dev.1');
+            await loadURL('/data/teacher-hints.json?v=2.11.2-dev.2');
             await loadURL('/api/teacher-hints');
         })().finally(() => { loading=null; });
         return loading;

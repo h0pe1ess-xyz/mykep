@@ -244,36 +244,3 @@ if ('serviceWorker' in navigator) {
         });
     });
 }
-
-document.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const button = event.target.closest('.btn, .settings-btn, .nav-btn, .schedule-mode-switch button');
-    if (!button || button.matches(':disabled')) return;
-
-    const box = button.getBoundingClientRect();
-    const listeners = new AbortController();
-    const options = {signal: listeners.signal, capture: true, passive: true};
-    function move(pointer) {
-        if (pointer.pointerId !== event.pointerId) return;
-        const drag = Math.tanh((pointer.clientX - event.clientX) / 60);
-        const stretch = 1 + Math.abs(drag) * 0.055;
-        button.style.setProperty('--light-x', (pointer.clientX - box.left) + 'px');
-        button.style.setProperty('--light-y', (pointer.clientY - box.top) + 'px');
-        button.style.setProperty('--pull', drag * 6 + 'px');
-        button.style.setProperty('--stretch', stretch);
-    }
-    function release(pointer) {
-        if (pointer.pointerId != null && pointer.pointerId !== event.pointerId) return;
-        listeners.abort();
-        button.classList.remove('is-pressed');
-        for (const key of ['--pull', '--stretch', '--light-x', '--light-y']) button.style.removeProperty(key);
-    }
-
-    move(event);
-    button.classList.add('is-pressed');
-    window.addEventListener('pointermove', move, options);
-    window.addEventListener('pointerup', release, options);
-    window.addEventListener('pointercancel', release, options);
-    window.addEventListener('blur', release, {signal: listeners.signal});
-    window.addEventListener('pagehide', release, {signal: listeners.signal});
-}, {passive: true});

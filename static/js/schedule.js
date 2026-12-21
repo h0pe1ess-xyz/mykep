@@ -16,10 +16,6 @@ function renderScheduleList(schedule, day = null) {
         const description = semesterStart ? semesterStartMessage(semesterStart) : 'На цей день пар не заплановано';
         listContainer.innerHTML = `
             <div class="empty-schedule">
-                <svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="5" width="18" height="16" rx="4"/>
-                    <path d="M7 3v4m10-4v4M3 10h18M9 15q3 4 6 0"/>
-                </svg>
                 <h3>${title}</h3>
                 <p>${escapeHTML(description)}</p>
             </div>
