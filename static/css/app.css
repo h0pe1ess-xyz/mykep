@@ -347,6 +347,7 @@ a {
 .btn-secondary:hover { background: rgba(255, 255, 255, 0.05); }
 .button-group { display: flex; gap: 12px; width: 100%; margin-top: auto; }
 .btn, .settings-btn {
+    touch-action: pan-y pinch-zoom;
     position: relative;
     transition: background-color var(--transition-fast);
 }
@@ -931,6 +932,17 @@ html.ios-standalone .schedule-toolbar .week-select { width: 158px; max-width: ca
 .bells-table [aria-current="time"] .bell-number { color: #ffb58f; background: rgba(255,85,0,.14); font-weight: 600; }
 .bells-table [aria-current="time"] .bell-start, .bells-table [aria-current="time"] .bell-end { color: #ffb58f; }
 .bell-current { display: inline-block; margin-left: 6px; color: #ffb58f; font-size: 10px; font-weight: 400; }
+
+.btn.break-preview { width: auto; max-width: 100%; min-height: 46px; margin-top: 20px; font-size: 14px; }
+#dashboard-main.on-break { justify-content: center; gap: 10px; }
+.on-break .timer-svg, .on-break .timer-widget::before { display: none; }
+.on-break .timer-display { position: static; }
+.on-break .timer-main:empty + .timer-sub { margin: 0; font-size: 28px; font-weight: 600; }
+.on-break .status-section p { font-size: 14px; }
+.on-break .status-section p::first-letter { text-transform: uppercase; }
+#preview-bar { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text-muted); }
+#preview-bar button { min-height: 44px; font-weight: 600; color: #ffb58f; }
+[data-schedule-mode="bells"] #preview-bar { display: none; }
 
 .empty-schedule { margin: clamp(24px, 7vh, 64px) 0 8px; text-align: center; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
 .empty-schedule h3 { margin: 0 0 4px; font-size: 18px; font-weight: 500; color: var(--text-main); }

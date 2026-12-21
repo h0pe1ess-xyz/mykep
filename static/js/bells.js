@@ -132,5 +132,5 @@ const BellSchedule = (() => {
         window.addEventListener('pageshow', () => render());
         setInterval(() => { if (!document.hidden) render(); }, 30000);
     });
-    return { render, get mode() { return mode; } };
+    return { render, showLessons: () => show('lessons'), get mode() { return mode; } };
 })();

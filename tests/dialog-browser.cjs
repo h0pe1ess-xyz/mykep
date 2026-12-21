@@ -10,7 +10,7 @@ async function run() {
         for(const [name,type] of [['chromium',chromium],['webkit',webkit]]) {
             const browser=await type.launch();
             try {
-                const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+                const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
                 await context.addInitScript(()=>{
                     localStorage.setItem('mykep_onboarded','true');localStorage.setItem('mykep_group','ПІ-24-02');
                     sessionStorage.setItem('mykep_browser_session','yes');
@@ -38,6 +38,30 @@ async function run() {
                 await page.keyboard.press('Tab');
                 assert.equal(await page.evaluate(()=>document.activeElement.id),'confirm-cancel-btn');
                 await page.keyboard.press('Enter');
+                await page.locator('#confirm-modal').waitFor({state:'hidden'});
+                await page.click('#clear-cache-btn');
+                const cancel = page.locator('#confirm-cancel-btn');
+                await cancel.hover();
+                const box = await cancel.boundingBox();
+                const touch = name === 'chromium' ? await context.newCDPSession(page) : null;
+                const point = x => ({x, y:box.y + 20});
+                const across = box.x + box.width + 50;
+                if (touch) {
+                    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(box.x + box.width / 2)]});
+                    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(across)]});
+                } else {
+                    await page.mouse.down();
+                    await page.mouse.move(across, box.y + 20);
+                }
+                await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('#confirm-cancel-btn')).transform).m41 > 2);
+                const moved = await cancel.boundingBox();
+                assert.ok(moved.x + moved.width / 2 - box.x - box.width / 2 <= 3.01);
+                assert.ok(moved.x + moved.width < (await page.locator('#confirm-ok-btn').boundingBox()).x);
+                if (touch) await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+                else await page.mouse.up();
+                await page.waitForFunction(() => !document.querySelector('#confirm-cancel-btn').style.transform);
+                assert.equal(await page.locator('#confirm-modal').isVisible(),true);
+                await cancel.click();
                 await page.locator('#confirm-modal').waitFor({state:'hidden'});
                 for(const [width,height] of [[390,844],[320,568],[390,450]]) {
                     await page.setViewportSize({width,height});

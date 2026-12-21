@@ -1,5 +1,6 @@
 """Schedule parsing, persistent last-good snapshot and single-flight refresh."""
 import asyncio
+from collections import OrderedDict
 import json
 import hashlib
 import logging
@@ -155,7 +156,10 @@ class ScheduleService:
         self.last_error = False
         self.lock = asyncio.Lock()
         self.task = None
-        self._built = {}
+        self._group_names = {}
+        self._group_blocks = {}
+        self._built = OrderedDict()
+        self._responses = OrderedDict()
         # Diagnostics for the admin panel (never exposed publicly).
         self.last_attempt_wall = 0.0
         self.last_error_type = None
@@ -200,8 +204,16 @@ class ScheduleService:
             logger.warning('Schedule size decreased: %s -> %s; inspect semester/source changes', self.previous_counts, self.counts)
         self.raw = data
         self.groups = sorted({g for key in data for g in split_groups(key)})
+        self._group_names = {}
+        self._group_blocks = {}
+        for group in self.groups:
+            self._group_names.setdefault(normalize_group(group), group)
+        for key, block in data.items():
+            for group in split_groups(key):
+                self._group_blocks.setdefault(normalize_group(group), {})[key] = block
         self.updated_at = updated_at
         self._built.clear()
+        self._responses.clear()
 
     async def load(self):
         async with connect() as db:
@@ -330,18 +342,48 @@ class ScheduleService:
             "retry_blocked_for": max(0, round(RETRY_SECONDS - (time.monotonic() - self.last_attempt))) if self.last_attempt else 0,
         }
 
-    def build(self, group, duration1, duration2, week=None, monday=None, ignore_start=False):
-        key = (normalize_group(group), duration1, duration2, week, monday, ignore_start, datetime.now(KYIV).date())
-        if key not in self._built:
-            checked_on = datetime.fromtimestamp(self.updated_at, KYIV).date() if self.updated_at else None
-            result = build_group_schedule(self.raw, group, duration1, duration2, week=week, monday=monday,
-                                          ignore_start=ignore_start, checked_on=checked_on)
-            if result is None:
-                return None
+    def canonical_group(self, group):
+        return self._group_names.get(normalize_group(group))
+
+    def build(self, group, duration1, duration2, week=None, monday=None, ignore_start=False, now=None):
+        now = now or datetime.now(KYIV)
+        name = normalize_group(group)
+        key = (name, duration1, duration2, week, monday, ignore_start, now.date())
+        if key in self._built:
+            self._built.move_to_end(key)
+            return self._built[key]
+        checked_on = datetime.fromtimestamp(self.updated_at, KYIV).date() if self.updated_at else None
+        result = build_group_schedule(self._group_blocks.get(name), group, duration1, duration2,
+                                      week=week, monday=monday, ignore_start=ignore_start,
+                                      checked_on=checked_on, now=now)
+        if result is not None:
             if len(self._built) >= 1024:
-                self._built.clear()
+                self._built.popitem(last=False)
             self._built[key] = result
-        return self._built[key]
+        return result
+
+    def schedule_response(self, group, duration1, duration2, week, monday, meta, now):
+        current = self.build(group, duration1, duration2, now=now)
+        calendar = calendar_metadata(now, current)
+        # The default week rolls over after Saturday's last lesson, before midnight.
+        key = (group, duration1, duration2, week, monday, now.date(), calendar['default_monday'],
+               meta['updated_at'], meta['stale'])
+        if key in self._responses:
+            self._responses.move_to_end(key)
+            return self._responses[key]
+
+        data = current if week is None and monday is None else self.build(
+            group, duration1, duration2, week=week, monday=monday, now=now)
+        cycle = {str(w): self.build(group, duration1, duration2, week=w, ignore_start=True, now=now)
+                 for w in range(1, 5)}
+        content = json.dumps([data, cycle, calendar], sort_keys=True, ensure_ascii=False).encode()
+        tag = '"' + hashlib.sha256(content).hexdigest() + '"'
+        body = json.dumps({'status': 'success', 'data': data, 'cycle': cycle, 'calendar': calendar, 'meta': meta},
+                          ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode()
+        if len(self._responses) >= 128:
+            self._responses.popitem(last=False)
+        self._responses[key] = (tag, body)
+        return tag, body
 
 
 def get_academic_week(target_date: date) -> int:

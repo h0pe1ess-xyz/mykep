@@ -18,6 +18,7 @@ function renderScheduleList(schedule, day = null) {
             <div class="empty-schedule">
                 <h3>${title}</h3>
                 <p>${escapeHTML(description)}</p>
+                ${semesterStart ? '<button class="btn btn-primary break-preview" type="button">Переглянути розклад</button>' : ''}
             </div>
         `;
         listContainer.append(scheduleCaption);
@@ -64,7 +65,7 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
     track.append(...items);
     picker.replaceChildren(track);
     picker.dataset.scrollEngine = 'controlled';
-    state.controlled = {offset:0};
+    state.controlled = {offset:0, centers:[], width:0};
     let width = 0, maximum = 0, animation = 0, gesture = null, blockedUntil = 0;
     const removers = [];
     function listen(node, name, handler, options) {
@@ -78,11 +79,12 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
     function move(offset) {
         state.controlled.offset = Math.max(0, Math.min(maximum, offset));
         track.style.transform = `translate3d(${-state.controlled.offset}px, 0, 0)`;
-        if (picker.scrollLeft) picker.scrollLeft = 0;
         requestArc();
     }
-    function measure() {
-        width = picker.clientWidth;
+    function measure(force = false) {
+        const nextWidth = picker.clientWidth;
+        if (!force && width === nextWidth && state.controlled.centers.length) return;
+        width = nextWidth;
         if (!width) return;
         const sizes = items.map(item => item.clientWidth);
         const start = Math.max(0, (width - sizes[0]) / 2);
@@ -90,19 +92,22 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
         track.style.paddingLeft = `${start}px`;
         track.style.paddingRight = `${end}px`;
         track.style.width = `${start + end + sizes.reduce((sum, size) => sum + size, 0) + 16 * (items.length - 1)}px`;
-        const last = items[items.length - 1];
-        maximum = Math.max(0, last.offsetLeft + last.clientWidth / 2 - width / 2);
+        const centers = items.map((item, i) => item.offsetLeft + sizes[i] / 2);
+        state.controlled.centers = centers;
+        state.controlled.width = width;
+        state.controlled.step = items.length > 1 ? items[1].offsetLeft - items[0].offsetLeft : 0;
+        maximum = Math.max(0, centers.at(-1) - width / 2);
     }
     function center(day, animate = true) {
         stopAnimation();
         clearTimeout(state.scrollTimeout);
         gesture = null;
         measure();
-        const item = items.find(item => item.dataset.day === day);
-        if (!item || !width) return;
-        const target = Math.max(0, Math.min(maximum, item.offsetLeft + item.clientWidth / 2 - width / 2));
+        const index = items.findIndex(item => item.dataset.day === day);
+        if (index < 0 || !width) return;
+        const target = Math.max(0, Math.min(maximum, state.controlled.centers[index] - width / 2));
         const start = state.controlled.offset;
-        if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { move(target); return; }
+        if (start === target || !animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { move(target); return; }
         const began = performance.now();
         function tick(now) {
             const progress = Math.min(1, (now - began) / 180);
@@ -114,15 +119,14 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
     function settle(velocity = 0) {
         clearTimeout(state.scrollTimeout);
         if (gesture || picker.hidden || !picker.clientWidth) return;
-        const step = items.length > 1 ? items[1].offsetLeft - items[0].offsetLeft : 0;
-        // A flick may add at most one day, never a platform-dependent long fling.
+        const centers = state.controlled.centers;
+        const step = state.controlled.step;
         const projection = Math.max(-step, Math.min(step, velocity * 100));
-        const middle = state.controlled.offset + picker.clientWidth / 2;
-        const nearestTo = center => items.reduce((best, item) =>
-            Math.abs(item.offsetLeft + item.clientWidth / 2 - center) <
-            Math.abs(best.offsetLeft + best.clientWidth / 2 - center) ? item : best);
-        const origin = items.indexOf(nearestTo(middle));
-        const target = items.indexOf(nearestTo(middle + projection));
+        const middle = state.controlled.offset + width / 2;
+        const nearestTo = x => centers.reduce((best, value, i) =>
+            Math.abs(value - x) < Math.abs(centers[best] - x) ? i : best, 0);
+        const origin = nearestTo(middle);
+        const target = nearestTo(middle + projection);
         // Labels have different widths; bound by day index as well as pixels.
         const closest = items[Math.max(origin - 1, Math.min(origin + 1, target))];
         renderForDay(closest.dataset.day, true);
@@ -194,9 +198,14 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
     listen(picker, 'scroll', () => { if (picker.scrollLeft) picker.scrollLeft = 0; }, {passive:true});
     listen(window, 'blur', cancel);
     listen(window, 'pageshow', cancel);
-    const resize = new ResizeObserver(() => { if (width !== picker.clientWidth) cancel(); });
+    const resize = new ResizeObserver(() => {
+        const previousWidth = width;
+        measure(true);
+        if (width && (width !== previousWidth || !gesture)) cancel();
+    });
     resize.observe(picker);
     items.forEach(item => {
+        resize.observe(item);
         item.onclick = () => {
             if (performance.now() < blockedUntil) return;
             renderForDay(item.dataset.day, true);
@@ -240,7 +249,11 @@ function initSchedulePage(scheduleDict, calendar = null, group = null) {
     const todayMap = ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', "п'ятниця", 'субота'];
     const sameCalendar=schedulePickerState?.monday === calendar?.monday;
     const containsToday=calendar?.monday === dateKey(calendarMonday());
-    const preferredDay = sameCalendar ? schedulePickerState?.activeDay : containsToday || !calendar?.monday ? todayMap[getKyivNow().getDay()] : 'понеділок';
+    let preferredDay = sameCalendar ? schedulePickerState?.activeDay : containsToday || !calendar?.monday ? todayMap[getKyivNow().getDay()] : 'понеділок';
+    if (!document.getElementById('preview-bar').hidden) {
+        const selected = schedulePickerState?.activeDay || preferredDay;
+        preferredDay = scheduleDict[selected]?.length ? selected : SCHEDULE_DAYS.find(day => scheduleDict[day]?.length);
+    }
     if (schedulePickerState) {
         schedulePickerState.dispose?.();
         cancelAnimationFrame(schedulePickerState.frame);
@@ -278,20 +291,19 @@ function initSchedulePage(scheduleDict, calendar = null, group = null) {
     }
     function updateArc() {
         state.frame = 0;
-        const width = picker.clientWidth;
+        const width = state.controlled?.width ?? picker.clientWidth;
         if (!width) return;
-        const center = (state.controlled ? state.controlled.offset : picker.scrollLeft) + width / 2;
-        // Batch all layout reads before writing styles.
-        const positions = items.map(item => ({ item,
-            distance: Math.abs(item.offsetLeft + item.clientWidth / 2 - center) }));
-        let closest = positions[0];
-        for (const position of positions) {
-            if (position.distance < closest.distance) closest = position;
-            const distance = Math.min(position.distance / (width / 2), 1);
-            position.item.style.transform = `translateY(${distance * 15}px) scale(${1 - distance * 0.15})`;
-            position.item.style.opacity = 1 - distance * 0.6;
+        const center = (state.controlled?.offset ?? picker.scrollLeft) + width / 2;
+        const centers = state.controlled?.centers ?? items.map(item => item.offsetLeft + item.clientWidth / 2);
+        let closest = 0;
+        for (let i = 0; i < items.length; i++) {
+            const delta = Math.abs(centers[i] - center);
+            if (delta < Math.abs(centers[closest] - center)) closest = i;
+            const distance = Math.min(delta / (width / 2), 1);
+            items[i].style.transform = `translateY(${distance * 15}px) scale(${1 - distance * 0.15})`;
+            items[i].style.opacity = 1 - distance * 0.6;
         }
-        state.closestDay = closest?.item.dataset.day;
+        state.closestDay = items[closest].dataset.day;
     }
     function requestArc() {
         if (!state.frame) state.frame = requestAnimationFrame(updateArc);

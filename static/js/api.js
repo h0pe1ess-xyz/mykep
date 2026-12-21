@@ -213,14 +213,19 @@ function defaultMonday(entry, group, now = getKyivNow()) {
     if (now.getDay() === 0 || (now.getDay() === 6 && now.getHours()*60+now.getMinutes() >= end)) monday.setDate(monday.getDate()+7);
     return monday;
 }
+let lastSourceLabel;
 function sourceTimeLabel(meta) {
     if (!meta?.updated_at) return 'Час перевірки невідомий';
     const checked=new Date(meta.updated_at);
     if (!Number.isFinite(checked.getTime())) return 'Час перевірки невідомий';
-    const oldYear=+new Intl.DateTimeFormat('en',{timeZone:'Europe/Kyiv',year:'numeric'}).format(checked) !== getKyivNow().getFullYear();
+    const year = getKyivNow().getFullYear();
+    if (lastSourceLabel?.time === checked.getTime() && lastSourceLabel.year === year) return lastSourceLabel.text;
+    const oldYear = +kyivDateFormatter.formatToParts(checked).find(part => part.type === 'year').value !== year;
     const date = checked.toLocaleDateString('uk-UA',{timeZone:'Europe/Kyiv',day:'numeric',month:'long',...(oldYear?{year:'numeric'}:{})});
     const time = checked.toLocaleTimeString('uk-UA',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'});
-    return `Перевірено ${date} о ${time}`;
+    const text = `Перевірено ${date} о ${time}`;
+    lastSourceLabel = {time:checked.getTime(),year,text};
+    return text;
 }
 function staleScheduleNotice(meta) { return meta?.stale ? 'Дані можуть бути застарілими.' : ''; }
 function materializeSchedule(entry, week, group, now = getKyivNow()) {
