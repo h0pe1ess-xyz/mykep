@@ -147,6 +147,20 @@ async function run() {
                     assert.equal(new Set(labels).size,labels.length);
                     if(await page.evaluate(()=>scheduleGates.length)) {await respond(changed);await page.waitForFunction(()=>scheduleRequests.size===0);}
                 }
+                await page.clock.setSystemTime(new Date('2026-12-23T12:00:00Z'));
+                await page.reload();
+                const heading = page.locator('.empty-schedule h3');
+                await heading.waitFor();
+                assert.equal(await heading.textContent(),'Канікули');
+                assert.match(await page.locator('.empty-schedule p').textContent(),/11 січня/);
+                await page.evaluate(()=>renderScheduleList([], '2026-12-18'));
+                assert.equal(await heading.textContent(),'Вихідний день');
+                await page.evaluate(()=>renderScheduleList([], '2026-12-23'));
+                assert.equal(await heading.textContent(),'Канікули');
+                await page.selectOption('#schedule-week','1');
+                await page.locator('#dynamic-schedule-list .lesson-card').first().waitFor();
+                await page.click('[data-tab="dashboard"]');
+                await page.waitForFunction(()=>document.querySelector('#current-room').textContent==='Канікули');
                 assert.deepEqual(errors,[]);
                 await context.close();
                 console.log(`${engine}: coherent data/time, stable 304 DOM, stale week/group/tab responses, idle cache, activity-only days, offline/online, legacy next passed`);

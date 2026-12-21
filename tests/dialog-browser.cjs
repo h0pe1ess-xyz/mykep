@@ -18,6 +18,19 @@ async function run() {
                 const page=await context.newPage(),errors=[];
                 page.on('pageerror',error=>errors.push(error.message));
                 await page.goto(server.url+'/settings.html');
+                const active = page.locator('.nav-btn.active');
+                const bounds = await active.boundingBox();
+                await page.mouse.move(bounds.x + 20, bounds.y + 24);
+                await page.mouse.down();
+                await page.mouse.move(bounds.x + 60, bounds.y + 24);
+                await page.waitForFunction(()=>{
+                    const button = document.querySelector('.nav-btn.is-pressed');
+                    if (!button) return false;
+                    const matrix = new DOMMatrix(getComputedStyle(button).transform);
+                    return matrix.a > 1 && matrix.e > 0 && getComputedStyle(button,'::after').opacity === '1';
+                });
+                await page.mouse.up();
+                await page.waitForFunction(()=>getComputedStyle(document.querySelector('.nav-btn.active')).transform==='none');
                 for(const [width,height] of [[390,844],[320,568],[390,450]]) {
                     await page.setViewportSize({width,height});
                     await page.click('#open-group-modal');
@@ -46,6 +59,8 @@ async function run() {
                 await page.locator('label.duration-choice').filter({has:page.locator('input[name="duration1"][value="80"]')}).click();
                 assert.equal(await page.locator('#confirm-modal').evaluate(n=>n.matches(':modal')),true);
                 assert.equal(await page.evaluate(()=>document.activeElement.id),'confirm-cancel-btn');
+                await page.mouse.click(4,4);
+                assert.equal(await page.locator('#confirm-modal').evaluate(n=>n.open),true);
                 await page.screenshot({path:`.mykep-local/screens/${name}-dialog-confirm.png`});
                 await page.keyboard.press('Escape');
                 await page.locator('#confirm-modal').waitFor({state:'hidden'});

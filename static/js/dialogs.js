@@ -20,7 +20,7 @@ const Dialogs = (() => {
     }
     for (const modal of document.querySelectorAll('dialog.modal-overlay')) {
         modal.addEventListener('close', () => finish(modal));
-        if ('closedBy' in HTMLDialogElement.prototype) continue;
+        if (modal.getAttribute('closedby') !== 'any' || 'closedBy' in HTMLDialogElement.prototype) continue;
         // Safari needs light-dismiss; require both ends outside the panel.
         const outside = event => {
             const box = modal.getBoundingClientRect();

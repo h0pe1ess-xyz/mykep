@@ -3,7 +3,8 @@ let renderedScheduleList = null;
 function renderScheduleList(schedule, day = null) {
     const listContainer = document.getElementById('dynamic-schedule-list');
     if (!listContainer) return;
-    const signature = JSON.stringify(schedule || []);
+    const semesterStart = !schedule?.length && breakEndsOn(day);
+    const signature = JSON.stringify([schedule || [], semesterStart]);
     if (renderedScheduleList === signature && listContainer.contains(scheduleCaption)) {
         PowerSchedule.renderCards(day);
         return;
@@ -11,11 +12,16 @@ function renderScheduleList(schedule, day = null) {
     renderedScheduleList = signature;
 
     if (!schedule || schedule.length === 0) {
+        const title = semesterStart ? 'Канікули' : 'Вихідний день';
+        const description = semesterStart ? semesterStartMessage(semesterStart) : 'На цей день пар не заплановано';
         listContainer.innerHTML = `
-            <div style="text-align: center; margin-top: 60px;">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="1.5" style="margin-bottom: 16px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-                <h3 style="font-size: 18px; font-weight: 500; color: var(--text-main);">Вихідний день</h3>
-                <p style="font-size: 13px; color: var(--text-muted);">На цей день пар не заплановано</p>
+            <div class="empty-schedule">
+                <svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="5" width="18" height="16" rx="4"/>
+                    <path d="M7 3v4m10-4v4M3 10h18M9 15q3 4 6 0"/>
+                </svg>
+                <h3>${title}</h3>
+                <p>${escapeHTML(description)}</p>
             </div>
         `;
         listContainer.append(scheduleCaption);

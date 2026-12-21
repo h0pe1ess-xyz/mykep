@@ -243,3 +243,13 @@ test('room cues shorten gym names and reduce long labels without changing numeri
     assert.match(run("renderRoomCue('навчально-виробнича майстерня')"),/class="room-cue-number is-long"/);
     assert.match(run("renderRoomCue('313')"),/class="room-cue-number"/);
 });
+
+test('a break is bounded by two known teaching terms',()=>{
+    const {run}=fixture();
+    for (const day of ['', '2026-08-31', '2026-12-18', '2027-01-11', '2027-07-01']) {
+        assert.equal(run(`breakEndsOn('${day}')`),null);
+    }
+    for (const day of ['2026-12-19', '2026-12-23', '2027-01-10']) {
+        assert.equal(run(`breakEndsOn('${day}')`),'2027-01-11');
+    }
+});

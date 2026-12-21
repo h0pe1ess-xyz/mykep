@@ -16,6 +16,15 @@ const teachingTerms = window.MYKEP_CALENDAR_CONFIG.terms;
 function termFor(key) {
     return teachingTerms.find(term => term.start <= key && key <= term.end);
 }
+function breakEndsOn(day) {
+    if (!day) return null;
+    const next = teachingTerms.findIndex(term => day < term.start);
+    return next > 0 && teachingTerms[next - 1].end < day ? teachingTerms[next].start : null;
+}
+function semesterStartMessage(start) {
+    const date = parseLocalDate(start).toLocaleDateString('uk-UA', {day:'numeric', month:'long'});
+    return `Наступний семестр починається ${date}`;
+}
 function allowsDatedLessons(date, entry) {
     const term = termFor(dateKey(date));
     // The original fall cache did not require a source timestamp. From the
