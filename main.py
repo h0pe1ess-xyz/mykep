@@ -1,8 +1,6 @@
 import asyncio
 import logging
 import time
-import hashlib
-import json
 from datetime import datetime, date
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
@@ -16,7 +14,7 @@ from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 
 from config import ADMIN_COOKIE_SECURE, BASE_DIR, PUBLIC_CSP, TELEGRAM_BOT_TOKEN, KYIV
 from database import init_database
-from schedule_service import ScheduleService, calendar_metadata, MIN_SCHEDULE_DATE, MAX_SCHEDULE_DATE, normalize_group
+from schedule_service import ScheduleService, MIN_SCHEDULE_DATE, MAX_SCHEDULE_DATE, normalize_group
 from activity_limits import ActivityLimits
 from teacher_hints import TeacherHintsService
 from power_schedule import PowerScheduleService
@@ -179,23 +177,19 @@ async def get_schedule(request: Request,
             'status': 'error', 'message': 'Розклад тимчасово недоступний. Спробуйте за хвилину.'})
     if monday and (monday.weekday() != 0 or week is not None):
         return JSONResponse(status_code=422, content={'status': 'error', 'message': 'Вкажіть понеділок календарного тижня або цикл.'})
-    data = schedule.build(group, duration1, duration2, week=week, monday=monday)
-    if data is None:
+    canonical = schedule.canonical_group(group)
+    if canonical is None:
         return JSONResponse(status_code=404, content={'status': 'error', 'message': 'Групу не знайдено. Перевірте назву в налаштуваннях.'})
     kind = event or 'legacy_request'
-    canonical = next((g for g in schedule.groups if normalize_group(g) == normalize_group(group)), group)
     if activity_limits.check(uid or '', canonical, kind) == 'accepted':
         if not analytics.record_request(uid, canonical, '/api/schedule', request.headers.get('user-agent', ''), mode, kind):
             activity_limits.forget(uid or '', canonical, kind)
-    cycle = {str(w): schedule.build(group, duration1, duration2, week=w, ignore_start=True) for w in range(1, 5)}
-    current = schedule.build(group, duration1, duration2)
-    calendar = calendar_metadata(datetime.now(KYIV), current)
-    tag = '"' + hashlib.sha256(json.dumps([data, cycle, calendar], sort_keys=True, ensure_ascii=False).encode()).hexdigest() + '"'
     meta = schedule.metadata()
+    tag, body = schedule.schedule_response(canonical, duration1, duration2, week, monday, meta, datetime.now(KYIV))
     headers = {'ETag': tag, 'X-Source-Checked-At': meta['updated_at'] or '', 'X-Source-Stale': str(meta['stale']).lower()}
     if request.headers.get('if-none-match') == tag:
         return Response(status_code=304, headers=headers)
-    return JSONResponse({'status': 'success', 'data': data, 'cycle': cycle, 'calendar': calendar, 'meta': meta}, headers=headers)
+    return Response(body, media_type='application/json', headers=headers)
 
 
 @app.get('/api/power-schedule')
@@ -227,7 +221,8 @@ async def record_activity(request: Request, event: ActivityEvent):
         return Response(status_code=403)
     if not schedule.groups:
         return Response(status_code=503, headers={'Retry-After': '30'})
-    group = next((g for g in schedule.groups if normalize_group(g) == normalize_group(event.group)), None)
+    requested = normalize_group(event.group)
+    group = next((g for g in schedule.groups if normalize_group(g) == requested), None)
     if group is None:
         return Response(status_code=422)
     admission = activity_limits.check(event.uid, group, event.event)

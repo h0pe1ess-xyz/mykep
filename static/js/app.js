@@ -200,10 +200,29 @@ const App = (() => {
         const weekSelect = document.getElementById('schedule-week');
         const initialWeek=getScheduleWeekSelection();
         weekSelect.value = initialWeek;
-        weekSelect.addEventListener('change', () => {
-            setScheduleWeekSelection(weekSelect.value);
-            updateHeaderDisplays();
-            load('schedule','interaction');
+        const previewBar = document.getElementById('preview-bar');
+        function selectWeek(week, preview = false) {
+            previewBar.hidden = !preview;
+            weekSelect.value = week;
+            setScheduleWeekSelection(week);
+            if (Tabs.current !== 'schedule') Tabs.show('schedule');
+            else {
+                updateHeaderDisplays();
+                load('schedule','interaction');
+            }
+        }
+        weekSelect.addEventListener('change', () => selectWeek(weekSelect.value));
+        previewBar.querySelector('button').onclick = () => selectWeek('auto');
+        document.addEventListener('click', event => {
+            if (!event.target.closest('.break-preview')) return;
+            const preferred = String(targets[Tabs.current].result?.calendar?.cycle || 1);
+            const weeks = new Set([preferred, '1', '2', '3', '4']);
+            const week = [...weeks].find(id => {
+                const data = getCachedSchedule(id)?.data;
+                return data && SCHEDULE_DAYS.some(day => data[day]?.length);
+            });
+            if (BellSchedule.mode === 'bells') BellSchedule.showLessons();
+            selectWeek(week || preferred, true);
         });
         prepareTabs();
         enter(Tabs.current,true);
@@ -215,6 +234,7 @@ const App = (() => {
         window.addEventListener('pageshow', event => {
             if (event.persisted) {
                 setScheduleWeekSelection('auto');
+                previewBar.hidden = true;
                 weekSelect.value = 'auto';
                 resume(true);
                 recordUsage(Tabs.current);

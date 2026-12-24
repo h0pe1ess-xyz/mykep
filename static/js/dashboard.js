@@ -93,16 +93,28 @@ function renderDashboard(schedule, tomorrow = null) {
 
     const progressSection = document.querySelector('.progress-section');
     if (progressSection) progressSection.hidden = !schedule.length;
+    const today = dateKey(getKyivNow());
+    const semesterStart = !schedule.length && breakEndsOn(today);
+    const preview = main?.querySelector('.break-preview');
+    if (preview) preview.hidden = !semesterStart;
+    main?.classList.toggle('on-break', Boolean(semesterStart));
     if (!schedule || schedule.length === 0) {
         if (progressText?._mykepAnimFrame) cancelAnimationFrame(progressText._mykepAnimFrame);
         if (progressText) progressText.textContent = '0%';
         if (progressFill) progressFill.style.width = '0%';
         if (progressThumb) progressThumb.style.left = '0%';
         updateTimerDisplay(100);
-        if (gaugeMain) { gaugeMain.innerHTML = `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>`; }
-        if (gaugeSub) gaugeSub.innerHTML = `Вихідний`;
-        if (statusTitle) statusTitle.textContent = 'Найближчі пари';
-        renderNextDayStatus(statusText, tomorrow);
+        if (gaugeMain) { gaugeMain.innerHTML = semesterStart ? '' : `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>`; }
+        if (gaugeSub) gaugeSub.textContent = semesterStart ? 'Канікули' : 'Вихідний';
+        if (semesterStart && !tomorrow?.lessons?.length) {
+            const days = Math.round((parseLocalDate(semesterStart) - parseLocalDate(today)) / 86400000);
+            const unit = {one:'день', few:'дні', many:'днів'}[new Intl.PluralRules('uk').select(days)];
+            if (statusTitle) statusTitle.textContent = `До початку семестру ${days} ${unit}`;
+            if (statusText) statusText.textContent = parseLocalDate(semesterStart).toLocaleDateString('uk-UA', {weekday:'long', day:'numeric', month:'long'});
+        } else {
+            if (statusTitle) statusTitle.textContent = 'Найближчі пари';
+            renderNextDayStatus(statusText, tomorrow);
+        }
         if (currentCard) currentCard.style.display = "none";
         if (nextCard) nextCard.style.display = "none";
         if (main) main.dataset.ready = 'true';

@@ -51,10 +51,15 @@ const kyivDateFormatter = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
 });
+let kyivSecond, kyivTime;
 function getKyivNow() {
-    const parts = kyivDateFormatter.formatToParts(new Date());
+    const second = Math.floor(Date.now() / 1000);
+    if (second === kyivSecond) return new Date(kyivTime);
+    const parts = kyivDateFormatter.formatToParts(second * 1000);
     const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-    return new Date(+values.year, +values.month - 1, +values.day, +values.hour, +values.minute, +values.second);
+    kyivTime = new Date(+values.year, +values.month - 1, +values.day, +values.hour, +values.minute, +values.second).getTime();
+    kyivSecond = second;
+    return new Date(kyivTime);
 }
 
 function getUserId() {

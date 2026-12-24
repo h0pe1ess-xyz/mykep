@@ -10,7 +10,7 @@ async function run() {
         for(const [name,type] of [['chromium',chromium],['webkit',webkit]]) {
             const browser=await type.launch();
             try {
-                const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+                const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
                 await context.addInitScript(()=>{
                     localStorage.setItem('mykep_onboarded','true');localStorage.setItem('mykep_group','ПІ-24-02');
                     sessionStorage.setItem('mykep_browser_session','yes');
@@ -18,6 +18,51 @@ async function run() {
                 const page=await context.newPage(),errors=[];
                 page.on('pageerror',error=>errors.push(error.message));
                 await page.goto(server.url+'/settings.html');
+                const active = page.locator('.nav-btn.active');
+                const bounds = await active.boundingBox();
+                await page.mouse.move(bounds.x + 20, bounds.y + 24);
+                await page.mouse.down();
+                await page.mouse.move(bounds.x + 60, bounds.y + 24);
+                assert.deepEqual(await active.boundingBox(),bounds);
+                assert.equal(await active.evaluate(n=>getComputedStyle(n).borderRadius),'12px');
+                await page.mouse.up();
+                async function checkConfirmation() {
+                    const cancel = page.locator('#confirm-cancel-btn');
+                    assert.equal(await page.evaluate(()=>document.activeElement.id),'confirm-modal-title');
+                    assert.equal(await cancel.evaluate(n=>getComputedStyle(n).outlineStyle),'none');
+                    assert.equal(await cancel.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(179, 38, 38)');
+                    assert.notEqual(await page.locator('#confirm-ok-btn').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(179, 38, 38)');
+                }
+                await page.click('#clear-cache-btn');
+                await checkConfirmation();
+                await page.keyboard.press('Tab');
+                assert.equal(await page.evaluate(()=>document.activeElement.id),'confirm-cancel-btn');
+                await page.keyboard.press('Enter');
+                await page.locator('#confirm-modal').waitFor({state:'hidden'});
+                await page.click('#clear-cache-btn');
+                const cancel = page.locator('#confirm-cancel-btn');
+                await cancel.hover();
+                const box = await cancel.boundingBox();
+                const touch = name === 'chromium' ? await context.newCDPSession(page) : null;
+                const point = x => ({x, y:box.y + 20});
+                const across = box.x + box.width + 50;
+                if (touch) {
+                    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point(box.x + box.width / 2)]});
+                    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[point(across)]});
+                } else {
+                    await page.mouse.down();
+                    await page.mouse.move(across, box.y + 20);
+                }
+                await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector('#confirm-cancel-btn')).transform).m41 > 2);
+                const moved = await cancel.boundingBox();
+                assert.ok(moved.x + moved.width / 2 - box.x - box.width / 2 <= 3.01);
+                assert.ok(moved.x + moved.width < (await page.locator('#confirm-ok-btn').boundingBox()).x);
+                if (touch) await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+                else await page.mouse.up();
+                await page.waitForFunction(() => !document.querySelector('#confirm-cancel-btn').style.transform);
+                assert.equal(await page.locator('#confirm-modal').isVisible(),true);
+                await cancel.click();
+                await page.locator('#confirm-modal').waitFor({state:'hidden'});
                 for(const [width,height] of [[390,844],[320,568],[390,450]]) {
                     await page.setViewportSize({width,height});
                     await page.click('#open-group-modal');
@@ -45,7 +90,9 @@ async function run() {
                 await page.locator('#advanced-settings > summary').click();
                 await page.locator('label.duration-choice').filter({has:page.locator('input[name="duration1"][value="80"]')}).click();
                 assert.equal(await page.locator('#confirm-modal').evaluate(n=>n.matches(':modal')),true);
-                assert.equal(await page.evaluate(()=>document.activeElement.id),'confirm-cancel-btn');
+                await checkConfirmation();
+                await page.mouse.click(4,4);
+                assert.equal(await page.locator('#confirm-modal').evaluate(n=>n.open),true);
                 await page.screenshot({path:`.mykep-local/screens/${name}-dialog-confirm.png`});
                 await page.keyboard.press('Escape');
                 await page.locator('#confirm-modal').waitFor({state:'hidden'});

@@ -291,7 +291,10 @@ test('dashboard distinguishes before class, long gap, last class and finished da
         document.querySelector=()=>null;
         document.getElementById=id=>{
             if (['progress-arc','timer-knob','day-progress-fill','day-progress-thumb','day-progress-text'].includes(id)) return null;
-            if (!nodes.has(id)) nodes.set(id,{dataset:{},style:{},classList:{add(){},remove(){}},appendChild(){}});
+            if (!nodes.has(id)) nodes.set(id,{
+                dataset:{}, style:{}, classList:{add(){},remove(){},toggle(){}},
+                querySelector(){return null;}, appendChild(){}
+            });
             return nodes.get(id);
         };
         renderTeacherLabel=t=>t;
@@ -303,4 +306,46 @@ test('dashboard distinguishes before class, long gap, last class and finished da
     run('at(13,0)'); assert.equal(run("label('next-subject')"),'Це остання пара');
     assert.equal(run("nodes.get('current-room').textContent"),'до кінця пари');
     run('at(13,50)'); assert.equal(run("label('next-subject')"),'Пари завершились');
+});
+
+test('a break is bounded by two known teaching terms',()=>{
+    const {run}=fixture();
+    for (const day of ['', '2026-08-31', '2026-12-18', '2027-01-11', '2027-07-01']) {
+        assert.equal(run(`breakEndsOn('${day}')`),null);
+    }
+    for (const day of ['2026-12-19', '2026-12-23', '2027-01-10']) {
+        assert.equal(run(`breakEndsOn('${day}')`),'2027-01-11');
+    }
+});
+
+test('switch spring preserves velocity on reversal and sleeps at rest',()=>{
+    let now=0, frame=null, position=0, velocity=0;
+    const media={matches:false};
+    const createSpring=vm.runInNewContext(fs.readFileSync('static/js/motion.js','utf8')+'\ncreateSpring',{
+        window:{matchMedia:()=>media}, document:{addEventListener(){}}, performance:{now:()=>now},
+        requestAnimationFrame(fn){assert.equal(frame,null); frame=fn; return 1;},
+        cancelAnimationFrame(){frame=null;}
+    });
+    const slide=createSpring(21,15,(x,v)=>{position=x; velocity=v;});
+    function step(ms) {
+        const tick=frame;
+        frame=null;
+        tick(now+=ms);
+    }
+    slide(1);
+    step(48);
+    const before=position;
+    assert.ok(before>0 && before<1);
+    slide(0);
+    step(1);
+    assert.ok(position>before && velocity>0);
+    for(let i=0;i<60 && frame;i++) step(16);
+    assert.deepEqual([position,velocity,frame],[0,0,null]);
+    slide(1);
+    step(32);
+    media.matches=true;
+    slide(0);
+    assert.deepEqual([position,velocity,frame],[0,0,null]);
+    slide(1);
+    assert.deepEqual([position,velocity,frame],[1,0,null]);
 });

@@ -53,12 +53,11 @@ function initSettings() {
         Dialogs.close(confirmModal);
         pendingCallback = null;
     }
-    function showConfirmModal(title, desc, okText, callback, durationChange = false, invoker = document.activeElement) {
+    function showConfirmModal(title, desc, okText, callback, invoker) {
         pendingCallback = callback;
         confirmModalTitle.textContent = title;
         confirmModalDesc.textContent = desc;
         confirmOkBtn.textContent = okText;
-        confirmModal.classList.toggle('is-duration-change', durationChange);
         Dialogs.open(confirmModal,() => { pendingCallback=null; },invoker);
     }
     confirmCancelBtn.addEventListener('click', closeConfirmModal);
@@ -86,7 +85,7 @@ function initSettings() {
                 showConfirmModal(
                     'Змінити тривалість пари?',
                     `${setting.label}: пари триватимуть ${next} хв замість ${previous}.\n\nЯкщо у вашій групі тривалість пар не змінювали, натисніть «Скасувати».`,
-                    'Змінити', apply, true, input
+                    'Змінити', apply, input
                 );
             });
         });
@@ -100,7 +99,7 @@ function initSettings() {
             'Очищення даних',
             'Видалити збережений розклад? MyKep завантажить його із сервера заново.',
             'Видалити',
-            () => { storage.remove('mykep_schedule'); refreshSettings(); }, false, clearBtn
+            () => { storage.remove('mykep_schedule'); refreshSettings(); }, clearBtn
         );
     });
 }

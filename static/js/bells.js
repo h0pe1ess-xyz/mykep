@@ -13,6 +13,12 @@ const BellSchedule = (() => {
     const retry = document.getElementById('bells-retry');
     const buttons = [...document.querySelectorAll('.schedule-mode-switch [role="tab"]')];
 
+    const indicator = document.querySelector('.schedule-mode-switch');
+    const slide = createSpring(21, 15, (position, velocity) => {
+        const stretch = Math.min(.06, Math.abs(velocity) * .006);
+        indicator.style.setProperty('--slide', `translateX(${position * 100}%) scale(${1 + stretch}, ${1 - stretch / 2})`);
+    });
+
     function load() {
         if (!dataPromise) {
             dataPromise = withRequestTimeout(10000, async signal => {
@@ -83,6 +89,7 @@ const BellSchedule = (() => {
         ++renderToken;
         view.dataset.scheduleMode = mode;
         const bells = mode === 'bells';
+        if (changed) slide(bells ? 1 : 0);
         panel.hidden = !bells;
         document.getElementById('dynamic-schedule-list').hidden = bells;
         document.querySelector('.schedule-header-actions').hidden = bells;
@@ -125,5 +132,5 @@ const BellSchedule = (() => {
         window.addEventListener('pageshow', () => render());
         setInterval(() => { if (!document.hidden) render(); }, 30000);
     });
-    return { render, get mode() { return mode; } };
+    return { render, showLessons: () => show('lessons'), get mode() { return mode; } };
 })();

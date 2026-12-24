@@ -57,6 +57,32 @@ class ScheduleTests(unittest.TestCase):
         ])
         self.assertEqual(bells['80'][7], ['18:40', '20:00'])
 
+    def test_response_cache_tracks_calendar_source_and_aliases(self):
+        service = ScheduleService()
+        raw = snapshot()
+        now = datetime(2026, 10, 17, 8, 30, tzinfo=KYIV)
+        days = next(iter(raw.values()))
+        days['субота'] = [lesson()]
+        raw['НТ-24-01'] = {day: [lesson('3')] for day in DAYS}
+        service.install(raw, now.timestamp())
+        group = service.canonical_group('нт 24 01')
+        self.assertEqual(group, 'НТ-24-01')
+
+        def response(at=now, stale=False):
+            meta = {**service.metadata(), 'stale': stale}
+            return service.schedule_response(group, 60, 60, None, None, meta, at)
+
+        tag, body = response()
+        self.assertIs(body, response()[1])
+        self.assertEqual(len(json.loads(body)['data']['субота']), 2)
+        self.assertEqual(response(stale=True)[0], tag)
+        self.assertTrue(json.loads(response(stale=True)[1])['meta']['stale'])
+        self.assertNotEqual(response(now.replace(hour=15))[0], tag)
+        self.assertNotEqual(response(now + timedelta(days=1))[0], tag)
+        service.install(snapshot(), now.timestamp())
+        self.assertNotEqual(response()[0], tag)
+        self.assertIsNone(service.canonical_group('unknown'))
+
     def test_stats_admission_year_excludes_school_entry_marker(self):
         self.assertEqual(admin_stats.parse_group('ЕК(11)-24-03'), ('ЕК', 2024))
         self.assertEqual(admin_stats.parse_group('ПІ-24-02'), ('ПІ', 2024))
