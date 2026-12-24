@@ -67,6 +67,7 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
     picker.dataset.scrollEngine = 'controlled';
     state.controlled = {offset:0, centers:[], width:0};
     let width = 0, maximum = 0, animation = 0, gesture = null, blockedUntil = 0;
+    let measuredDay = null;
     const removers = [];
     function listen(node, name, handler, options) {
         node.addEventListener(name, handler, options);
@@ -83,9 +84,11 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
     }
     function measure(force = false) {
         const nextWidth = picker.clientWidth;
-        if (!force && width === nextWidth && state.controlled.centers.length) return;
+        // Selection changes label widths before ResizeObserver can refresh the cache.
+        if (!force && width === nextWidth && measuredDay === state.activeDay && state.controlled.centers.length) return;
         width = nextWidth;
         if (!width) return;
+        measuredDay = state.activeDay;
         const sizes = items.map(item => item.clientWidth);
         const start = Math.max(0, (width - sizes[0]) / 2);
         const end = Math.max(0, (width - sizes[sizes.length - 1]) / 2);

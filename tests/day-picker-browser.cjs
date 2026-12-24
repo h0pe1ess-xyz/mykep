@@ -172,6 +172,17 @@ async function run() {
                     assert.equal(await items.last().getAttribute('aria-pressed'), 'true', 'right arrow clamps at last day');
                     await items.last().press('Home'); await page.clock.runFor(200);
                     await page.emulateMedia({reducedMotion:'reduce'});
+                    // A wider selected font changes layout before ResizeObserver runs.
+                    const wideLabel = await page.addStyleTag({content:'.day-item.active .day-name {letter-spacing: 2px}'});
+                    const immediateError = await items.nth(1).evaluate(item => {
+                        item.click();
+                        const label = item.getBoundingClientRect();
+                        const picker = item.closest('.day-picker').getBoundingClientRect();
+                        return label.left + label.width / 2 - picker.left - picker.width / 2;
+                    });
+                    assert.ok(Math.abs(immediateError) < 1, `immediate center error ${immediateError}px`);
+                    await wideLabel.evaluate(style => style.remove());
+                    await items.nth(1).press('Home');
                     await items.nth(1).click();
                     assert.equal(await items.nth(1).getAttribute('aria-pressed'),'true');
                     const centered = await items.nth(1).evaluate(item => {
