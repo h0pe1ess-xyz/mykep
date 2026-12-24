@@ -71,7 +71,19 @@ async function run() {
                     await items.nth(3).evaluate(item => item.click());
                     await page.clock.runFor(48);
                     const interrupted = await page.evaluate(() => schedulePickerState.controlled.offset);
+                    // Deliver a resize notification with unchanged horizontal geometry.
+                    await items.nth(3).evaluate(item => new Promise(resolve => {
+                        const observer = new ResizeObserver(() => {
+                            observer.disconnect();
+                            resolve();
+                        });
+                        observer.observe(item);
+                        item.style.height = `${item.offsetHeight + 1}px`;
+                    }));
+                    assert.equal(await page.evaluate(() => schedulePickerState.controlled.offset), interrupted,
+                        'a height-only resize does not finish horizontal motion');
                     await touch(page, 'touchstart', 240);
+                    await items.nth(3).evaluate(item => item.style.removeProperty('height'));
                     await page.clock.runFor(200);
                     assert.equal(await page.evaluate(() => schedulePickerState.controlled.offset), interrupted, 'touch holds interrupted animation');
                     await touch(page, 'touchend', 240);

@@ -203,8 +203,12 @@ function initControlledDayPicker(picker, items, state, renderForDay, requestArc)
     listen(window, 'pageshow', cancel);
     const resize = new ResizeObserver(() => {
         const previousWidth = width;
+        const previousCenters = state.controlled.centers;
         measure(true);
-        if (width && (width !== previousWidth || !gesture)) cancel();
+        if (!width) return;
+        // A late notification for an already measured label must not end a flick.
+        const centersChanged = state.controlled.centers.some((value, i) => value !== previousCenters[i]);
+        if (width !== previousWidth || (centersChanged && !gesture)) cancel();
     });
     resize.observe(picker);
     items.forEach(item => {
